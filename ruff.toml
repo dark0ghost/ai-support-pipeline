@@ -1,0 +1,16 @@
+line-length = 100
+target-version = "py313"
+extend-exclude = ["migrations"]
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "C4", "W"]
+# B008: FastAPI idiom - Depends() in parameter defaults.
+ignore = ["B008"]
+
+[lint.isort]
+known-first-party = ["app"]
+
+[format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
