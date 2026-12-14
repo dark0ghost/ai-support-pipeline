@@ -31,3 +31,18 @@ async def db_session():
         await conn.run_sync(Base.metadata.drop_all)
         await conn.execute(sa_text("DROP TABLE IF EXISTS alembic_version"))
     await engine.dispose()
+
+
+@pytest.fixture()
+async def mock_db(tmp_path):
+    """Fully offline database: SQLite with the real schema (mock integration tests).
+
+    Yields a setup session; `session.bind` is the engine, so tests can build
+    additional session factories from it (mirrors the `db_session` fixture).
+    """
+    from tests.mock_db import create_mock_db
+
+    engine, factory = await create_mock_db(tmp_path / "mock-integration.db")
+    async with factory() as session:
+        yield session
+    await engine.dispose()

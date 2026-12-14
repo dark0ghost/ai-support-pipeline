@@ -1,7 +1,9 @@
 """Fakes for pipeline tests: no network, deterministic vectors."""
 
+import asyncio
 import hashlib
 import math
+import random
 from uuid import UUID
 
 from app.core.errors import upstream_failure
@@ -9,18 +11,34 @@ from app.vector.store import ScoredPair
 
 
 class FakeChatModel:
-    """Scripted chat model: records calls, raises when configured."""
+    """Scripted chat model: records calls, raises when configured.
 
-    def __init__(self, replies: list[str] | None = None, error: Exception | None = None):
+    `latency` (plus uniform `jitter`) simulates real model response time in
+    benchmarks and load tests without touching the network.
+    """
+
+    def __init__(
+        self,
+        replies: list[str] | None = None,
+        error: Exception | None = None,
+        latency: float = 0.0,
+        jitter: float = 0.0,
+    ):
         self.replies = list(replies or [])
         self.error = error
+        self.latency = latency
+        self.jitter = jitter
         self.calls: list[tuple[str, str]] = []
+        self.durations: list[float] = []
 
     async def complete(self, system: str, user: str) -> str:
-        if self.error is not None:
-            self.calls.append((system, user))
-            raise self.error
+        started = asyncio.get_event_loop().time()
+        if self.latency or self.jitter:
+            await asyncio.sleep(self.latency + random.uniform(0, self.jitter))
         self.calls.append((system, user))
+        self.durations.append(asyncio.get_event_loop().time() - started)
+        if self.error is not None:
+            raise self.error
         return self.replies.pop(0) if self.replies else "фейковый ответ"
 
 
@@ -28,9 +46,12 @@ class FakeEmbedder:
     """Each unique text maps to its own axis: same text -> same vector (score 1),
     different texts are near-orthogonal (score ~0)."""
 
-    def __init__(self, dimension: int = 64):
+    def __init__(self, dimension: int = 64, latency: float = 0.0, jitter: float = 0.0):
         self.dimension = dimension
+        self.latency = latency
+        self.jitter = jitter
         self.calls: list[str] = []
+        self.durations: list[float] = []
 
     def vector_for(self, text: str) -> list[float]:
         vector = [0.0] * self.dimension
@@ -39,7 +60,11 @@ class FakeEmbedder:
         return vector
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
+        started = asyncio.get_event_loop().time()
+        if self.latency or self.jitter:
+            await asyncio.sleep(self.latency + random.uniform(0, self.jitter))
         self.calls.extend(texts)
+        self.durations.append(asyncio.get_event_loop().time() - started)
         return [self.vector_for(text) for text in texts]
 
 
@@ -62,6 +87,10 @@ class FakeVectorStore:
         self.top_k = top_k
 
     async def ensure_collection(self) -> None:
+        return None
+
+    async def check_ready(self) -> None:
+        """Mirror of the real store's readiness probe."""
         return None
 
     async def upsert_pair(self, client_id: UUID, qa_id: UUID, question: str, answer: str, vector):

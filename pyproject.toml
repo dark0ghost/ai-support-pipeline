@@ -42,5 +42,10 @@ asyncio_mode = "auto"
 pythonpath = ["."]
 markers = [
     "integration: tests on real PostgreSQL and Qdrant (deselected by default)",
+    "mock_integration: end-to-end tests on a fully mocked stack: SQLite DB + fake LLM/embedder/Qdrant (no external services)",
 ]
 addopts = "-m 'not integration'"
+[dependency-groups]
+dev = [
+    "aiosqlite (>=0.22.1,<0.23.0)"
+]
